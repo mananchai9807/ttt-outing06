@@ -206,14 +206,24 @@ function render() {
   };
   // ขึ้นแท่นได้ 3 คน ถ้ากลุ่มคะแนนเท่ากันล้นแท่น ให้กลุ่มนั้นอยู่ในรายชื่อแทน
   const top = started ? list.filter(p => p.total > 0 && list.filter(q => q.total >= p.total).length <= 3) : [];
+  // กลุ่มคะแนนเท่ากันที่ล้นแท่น
+  const next = started && top.length < 3 ? list[top.length] : null;
+  const tied = next && next.total > 0 ? list.filter(q => q.total === next.total) : [];
   $('#podium').innerHTML = [0, 1, 2].map(i => {
     const p = top[i];
+    if (!p && tied.length) {
+      if (i > top.length) return `<div class="pod p${i + 1}" style="visibility:hidden"></div>`;
+      return `<div class="pod p${i + 1}"><div class="crown">${next.rank === 1 ? '👑' : ''}</div>
+        <div class="medal">${WINGS}<div class="av">${tied.length}</div><span class="no">${next.rank}</span></div>
+        <div class="name">เสมอกัน ${tied.length} คน</div>
+        <div class="block"><b>${next.total}</b><span>คะแนน</span></div></div>`;
+    }
     const place = p ? p.rank : i + 1;
     return `<div class="pod p${i + 1} ${p ? state(p).flash : 'wait'}">
       <div class="crown">${p && p.rank === 1 ? '👑' : ''}</div>
       <div class="medal">${WINGS}<div class="av">${p ? (PHOTOS[p.id] ? `<img src="${PHOTOS[p.id]}" alt="">` : esc(String(p.name).replace(/^พี่/, '').replace(/^[เแโใไ]/, '').charAt(0))) : '?'}</div><span class="no">${place}</span></div>
       <div class="name">${p ? esc(p.name) : 'รอผู้ท้าชิง'}</div>
-      <div class="block"><b>${p ? p.total : '–'}</b><span>อันดับ ${place}</span></div></div>`;
+      <div class="block"><b>${p ? p.total : '–'}</b><span>คะแนน</span></div></div>`;
   }).join('');
 
   // รายชื่อ: เก็บตำแหน่งเดิมไว้เพื่อเลื่อนแถวแบบมีแอนิเมชัน
