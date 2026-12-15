@@ -83,6 +83,16 @@ body[data-theme=xmas]{background:#06231a}
 .row>.ph{width:4.2vh;height:4.2vh;min-width:34px;min-height:34px;border-radius:50%;overflow:hidden;border:2px solid #6fb3ff;flex:none}
 .row.f>.ph{border-color:#ff8fc4}.ph img{width:100%;height:100%;object-fit:cover;display:block}
 @media(max-width:700px){.pod .av{width:68px;height:68px}.p1 .av{width:84px;height:84px}}
+.medal{position:relative;display:grid;place-items:center;margin-bottom:1vh}
+.medal .av{position:relative;z-index:1}
+.wings{position:absolute;left:50%;top:50%;width:230%;height:auto;aspect-ratio:2/1;transform:translate(-50%,-55%);overflow:visible;filter:drop-shadow(0 0 10px var(--c2));pointer-events:none}
+.wings path{fill:var(--c1);stroke:var(--c2);stroke-width:2.5}
+.wl{transform-origin:105px 80px;animation:flap 2.4s ease-in-out infinite}
+@keyframes flap{50%{transform:rotate(7deg)}}
+.no{position:absolute;z-index:2;bottom:-1.2vh;width:4.6vh;height:4.6vh;min-width:28px;min-height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:clamp(15px,2.6vh,28px);color:#2a1800;background:linear-gradient(var(--c1),var(--c2));border:3px solid #fff}
+.pod .name{position:relative;z-index:1}
+.wait .wings{opacity:.45}
+@media(max-width:700px){.wings{width:175%}.medal{margin-top:8px}}
 </style>
 </head>
 <body>
@@ -180,6 +190,10 @@ function confetti() {
   }
 }
 
+const FEATHERS = [[38, 96], [20, 92], [3, 82], [-13, 70], [-28, 56]]
+  .map(([a, len]) => `<path transform="translate(108 ${74 - a / 3}) rotate(${a})" d="M0 0C${-len * .3} -15 ${-len * .75} -17 ${-len} -4C${-len * .72} 9 ${-len * .3} 11 0 7Z"/>`).join('');
+const WINGS = `<svg class="wings" viewBox="0 0 300 150" aria-hidden="true"><g class="wl">${FEATHERS}</g><g transform="translate(300 0) scale(-1 1)"><g class="wl">${FEATHERS}</g></g></svg>`;
+
 function render() {
   const list = people.filter(p => !gender || p.sex === gender)
     .sort((a, b) => b.total - a.total || String(a.id).localeCompare(String(b.id)));
@@ -197,7 +211,7 @@ function render() {
     const place = p ? p.rank : i + 1;
     return `<div class="pod p${i + 1} ${p ? state(p).flash : 'wait'}">
       <div class="crown">${p && p.rank === 1 ? '👑' : ''}</div>
-      <div class="av">${p ? (PHOTOS[p.id] ? `<img src="${PHOTOS[p.id]}" alt="">` : esc(String(p.name).replace(/^พี่/, '').replace(/^[เแโใไ]/, '').charAt(0))) : '?'}</div>
+      <div class="medal">${WINGS}<div class="av">${p ? (PHOTOS[p.id] ? `<img src="${PHOTOS[p.id]}" alt="">` : esc(String(p.name).replace(/^พี่/, '').replace(/^[เแโใไ]/, '').charAt(0))) : '?'}</div><span class="no">${place}</span></div>
       <div class="name">${p ? esc(p.name) : 'รอผู้ท้าชิง'}</div>
       <div class="block"><b>${p ? p.total : '–'}</b><span>อันดับ ${place}</span></div></div>`;
   }).join('');
