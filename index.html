@@ -165,10 +165,11 @@ function parse(table) {
   if (code < 0 || name < 0 || !gameCols.length) throw new Error('ไม่พบคอลัมน์ รหัส / ชื่อ / เกม');
   const rows = table.rows.map(r => r.c.map(c => c ? c.v : null)).filter(r => r[code]);
   games = gameCols.filter(i => rows.some(r => r[i] !== null && r[i] !== '')).length;
-  return rows.map(r => ({
-    id: r[code], name: r[name] || r[code], sex: r[sex],
-    total: gameCols.reduce((a, i) => a + (Number(r[i]) || 0), 0)
-  }));
+  return rows.map((r, row) => {
+    let total = 0;
+    const cum = gameCols.map(i => total += Number(r[i]) || 0);
+    return { id: r[code], name: r[name] || r[code], sex: r[sex], total, cum, row };
+  });
 }
 
 // ฉากหลัง: ดาว และสะพานข้ามแม่น้ำแคว
@@ -194,30 +195,28 @@ const FEATHERS = [[38, 96], [20, 92], [3, 82], [-13, 70], [-28, 56]]
   .map(([a, len]) => `<path transform="translate(108 ${74 - a / 3}) rotate(${a})" d="M0 0C${-len * .3} -15 ${-len * .75} -17 ${-len} -4C${-len * .72} 9 ${-len * .3} 11 0 7Z"/>`).join('');
 const WINGS = `<svg class="wings" viewBox="0 0 300 150" aria-hidden="true"><g class="wl">${FEATHERS}</g><g transform="translate(300 0) scale(-1 1)"><g class="wl">${FEATHERS}</g></g></svg>`;
 
+// คะแนนมากก่อน > ถึงคะแนนนั้นในเกมก่อนกว่า > นำอยู่ตั้งแต่เกมต้นๆ > ลำดับในชีต
+function byRank(a, b) {
+  if (a.total !== b.total) return b.total - a.total;
+  const reached = p => p.cum.findIndex(c => c >= p.total);
+  if (reached(a) !== reached(b)) return reached(a) - reached(b);
+  const g = a.cum.findIndex((c, i) => c !== b.cum[i]);
+  return g >= 0 ? b.cum[g] - a.cum[g] : a.row - b.row;
+}
+
 function render() {
   const list = people.filter(p => !gender || p.sex === gender)
-    .sort((a, b) => b.total - a.total || String(a.id).localeCompare(String(b.id)));
-  list.forEach(p => p.rank = 1 + list.filter(q => q.total > p.total).length); // คะแนนเท่ากัน = อันดับเดียวกัน
+    .sort(byRank);
+  list.forEach((p, i) => p.rank = i + 1);
   const started = list.some(p => p.total !== 0);
   const max = Math.max(1, ...list.map(p => p.total));
   const state = p => {
     const o = prev[p.id];
-    return { flash: o && o.total !== p.total ? 'flash' : '', move: o && started ? o.rank - p.rank : 0 };
+    return { flash: o && o.total !== p.total ? 'flash' : '', move: o && p.total > 0 && o.total > 0 ? o.rank - p.rank : 0 };
   };
-  // ขึ้นแท่นได้ 3 คน ถ้ากลุ่มคะแนนเท่ากันล้นแท่น ให้กลุ่มนั้นอยู่ในรายชื่อแทน
-  const top = started ? list.filter(p => p.total > 0 && list.filter(q => q.total >= p.total).length <= 3) : [];
-  // กลุ่มคะแนนเท่ากันที่ล้นแท่น
-  const next = started && top.length < 3 ? list[top.length] : null;
-  const tied = next && next.total > 0 ? list.filter(q => q.total === next.total) : [];
+  const top = list.filter(p => p.total > 0).slice(0, 3);
   $('#podium').innerHTML = [0, 1, 2].map(i => {
     const p = top[i];
-    if (!p && tied.length) {
-      if (i > top.length) return `<div class="pod p${i + 1}" style="visibility:hidden"></div>`;
-      return `<div class="pod p${i + 1}"><div class="crown">${next.rank === 1 ? '👑' : ''}</div>
-        <div class="medal">${WINGS}<div class="av">${tied.length}</div><span class="no">${next.rank}</span></div>
-        <div class="name">เสมอกัน ${tied.length} คน</div>
-        <div class="block"><b>${next.total}</b><span>คะแนน</span></div></div>`;
-    }
     const place = p ? p.rank : i + 1;
     return `<div class="pod p${i + 1} ${p ? state(p).flash : 'wait'}">
       <div class="crown">${p && p.rank === 1 ? '👑' : ''}</div>
@@ -235,7 +234,7 @@ function render() {
   box.innerHTML = rest.map(p => {
     const { flash, move } = state(p);
     return `<div class="row ${p.sex === 'หญิง' ? 'f' : ''} ${flash}" data-id="${esc(p.id)}"><i style="width:${Math.max(0, p.total) / max * 100}%"></i>
-      <span class="rk">${started ? p.rank : '–'}</span>${PHOTOS[p.id] ? `<span class="ph"><img src="${PHOTOS[p.id]}" alt=""></span>` : '<span class="sx"></span>'}<span class="nm">${esc(p.name)}</span>
+      <span class="rk">${p.total > 0 ? p.rank : '–'}</span>${PHOTOS[p.id] ? `<span class="ph"><img src="${PHOTOS[p.id]}" alt=""></span>` : '<span class="sx"></span>'}<span class="nm">${esc(p.name)}</span>
       <span class="mv ${move > 0 ? 'up' : 'down'}">${move > 0 ? '▲' + move : move < 0 ? '▼' + -move : ''}</span>
       <span class="pts">${p.total}</span></div>`;
   }).join('');
@@ -303,7 +302,11 @@ $('#demo').onclick = () => {
     real = people;
     people = people.map(p => ({ ...p }));
     const step = () => {
-      for (let i = 0; i < 4 && people.length; i++) people[Math.random() * people.length | 0].total += 1 + (Math.random() * 3 | 0);
+      for (let i = 0; i < 4 && people.length; i++) {
+        const p = people[Math.random() * people.length | 0], n = 1 + (Math.random() * 3 | 0);
+        p.total += n;
+        p.cum = p.cum.map((c, g) => g === p.cum.length - 1 ? c + n : c);
+      }
       render();
       status('โหมดทดลอง: คะแนนสุ่ม ไม่ใช่คะแนนจริง (กดปุ่มอีกครั้งเพื่อออก)', true);
     };
